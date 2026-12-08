@@ -13,7 +13,14 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { chromium, request as playwrightRequest } from '@playwright/test';
-import { config, daysUntilExpiry, landingIssue, ownedSites, siteFor } from '../core/config.mjs';
+import {
+  config,
+  daysUntilExpiry,
+  landingIssue,
+  ownedSites,
+  siteFor,
+  staleHint,
+} from '../core/config.mjs';
 import { apiSite, jiraConfig } from '../core/credentials.mjs';
 import { laneProject, lanes } from '../core/lanes.mjs';
 import { isMarker, markers } from '../core/markers.mjs';
@@ -287,7 +294,9 @@ export async function prepare() {
         project.key !== key ||
         project.style !== 'classic'
       )
-        throw Error(`Space ownership mismatch ${key}`);
+        throw Error(
+          `Space ownership mismatch ${key}: it isn't marked as ${app}'s fixture space. ${staleHint(app)}`,
+        );
       const roles = await api(`/project/${project.id}/role`);
       const roleId = roles.Administrators?.match(/\/role\/(\d+)$/)?.[1];
       if (!roleId) throw Error('Expected fixture administrator role missing');

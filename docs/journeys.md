@@ -108,7 +108,7 @@ registerProfile('tenant-isolation', {
 });
 ```
 
-A profile for a team-managed space adds `style: 'next-gen'`; a run then refuses the space unless Jira reports that style, as it refuses a non-company-managed space otherwise. `prepare` creates only company-managed spaces, so a repository creates its team-managed space with its own journaled runner. A suite selects a profile for the `owned` fixture with `test.use({ fixtureProfile: 'name' })`.
+A profile for a team-managed space adds `style: 'next-gen'`; a run then refuses the space unless Jira reports that style, as it refuses a non-company-managed space otherwise. A profile for a business or service space adds `type: 'business'` or `type: 'service_desk'`; a run then refuses any other product type, as it refuses a non-software space otherwise. `prepare` creates only company-managed spaces, so a repository creates its team-managed space with its own journaled runner. A suite selects a profile for the `owned` fixture with `test.use({ fixtureProfile: 'name' })`.
 
 Recovery always uses the profile saved in the journal.
 

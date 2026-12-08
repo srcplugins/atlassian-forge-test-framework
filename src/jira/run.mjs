@@ -1,5 +1,5 @@
 import { projectAdminFixture } from './permission-grants.mjs';
-import { identityFixture } from './identity.mjs';
+import { identityFixture, retiredActors } from './identity.mjs';
 import { isMarker, isRunMarker, markerForms, markers } from '../core/markers.mjs';
 import { checkFixturePermissions } from './fixture-permissions.mjs';
 import {
@@ -24,7 +24,8 @@ const same = (a, b) => assert.deepEqual(a, b);
 // further profiles (registerProfile) before opening or recovering such a run: { project(app) ->
 // key, marker(app) -> space description marker, allow({ app, host }) throws when not allowed,
 // missing: message when the marked space is absent, style?: 'classic' (default) or 'next-gen'
-// for a team-managed space }.
+// for a team-managed space, type?: 'software' (default), 'business' or 'service_desk' for the
+// space's product type }.
 const profiles = new Map();
 export function registerProfile(name, definition) {
   if (!/^[a-z][a-z0-9-]*$/.test(name) || ['standard', 'identity'].includes(name))
@@ -36,6 +37,11 @@ export function registerProfile(name, definition) {
     throw Error('Fixture profile needs project, marker, allow and missing');
   if (definition.style !== undefined && !['classic', 'next-gen'].includes(definition.style))
     throw Error('Fixture profile style must be classic or next-gen');
+  if (
+    definition.type !== undefined &&
+    !['software', 'business', 'service_desk'].includes(definition.type)
+  )
+    throw Error('Fixture profile type must be software, business or service_desk');
   profiles.set(name, definition);
 }
 const known = (profile) => ['standard', 'identity'].includes(profile) || profiles.has(profile);
@@ -71,7 +77,7 @@ export async function openRun(
     !isMarker(project?.description, marker) ||
     project.key !== projectKey ||
     project.style !== (extension?.style ?? 'classic') ||
-    project.projectTypeKey !== 'software'
+    project.projectTypeKey !== (extension?.type ?? 'software')
   )
     throw Error(extension?.missing ?? 'Owned isolated fixture space required. Run prepare.');
   const user = await api('/myself');
@@ -124,7 +130,13 @@ export async function openRun(
         state.status !== 'clean' &&
         state.runId !== recover
       )
-        throw Error(`Unresolved fixture run ${state.runId}`);
+        // Name the run and the guarded cleanup that resolves it, so a run stopped part way (a
+        // cancelled CI job) costs one command rather than a search.
+        throw Error(
+          `Unresolved fixture run ${state.runId} of ${state.app}: clean it up first with ` +
+            `"npx forge-test cleanup ${state.app} ${state.runId}" (in CI, run the Hosted workflow ` +
+            `with cleanup "${state.app} ${state.runId}").`,
+        );
     }
     const verifyProject = async () => {
       const p = await api(`/project/${project.id}`);
@@ -230,15 +242,22 @@ export async function openRun(
         ),
       );
       if (x.fields.worklog?.total) throw Error('Work item acquired work logs');
+      // People compare by account ID: a name, email, avatar or time zone is the person's profile,
+      // and changing it changes no work item.
+      const people = ({ assignee, reporter, ...rest }) => ({
+        ...rest,
+        assignee: assignee?.accountId ?? assignee ?? null,
+        reporter: reporter?.accountId ?? reporter ?? null,
+      });
       if (entry.observedFields && entry.expected.statusIds) {
         // A journey that moves a fixture to another status records every status it may leave
         // behind before the change. Statuses compare by ID: renaming one changes its other fields.
-        const { status: now, ...rest } = stable;
-        const { status: then, ...baseline } = entry.observedFields;
+        const { status: now, ...rest } = people(stable);
+        const { status: then, ...baseline } = people(entry.observedFields);
         same(rest, baseline);
         if (![then?.id, now?.id].every((id) => entry.expected.statusIds.includes(id)))
           throw Error('Work item status differs from every recorded intent');
-      } else if (entry.observedFields) same(stable, entry.observedFields);
+      } else if (entry.observedFields) same(people(stable), people(entry.observedFields));
       else {
         // Without a baseline from creation time, cleanup may take one only while the work item
         // still looks exactly as created: the checks above passed, this run's account reported it,
@@ -350,7 +369,7 @@ export async function openRun(
         state.app !== app ||
         state.site !== site() ||
         state.projectId !== project.id ||
-        state.actor !== user.accountId ||
+        (state.actor !== user.accountId && !retiredActors().includes(state.actor)) ||
         state.runId !== recover ||
         state.schemaVersion !== 1 ||
         !Array.isArray(state.resources)

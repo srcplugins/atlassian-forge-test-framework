@@ -18,6 +18,10 @@ test('identity fixture rejects foreign target, unmarked space and colliding/miss
     { actors: { owner: 'owner', member: 'owner', restricted: 'restricted' } },
     { actors: {} },
     { scheme: {} },
+    { retired: 'gone' },
+    { retired: ['gone', 'gone'] },
+    { retired: [''] },
+    { retired: ['member'] },
   ])
     assert.throws(() => validateIdentityFixture({ ...fixture, ...change }, primary));
 });
