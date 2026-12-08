@@ -72,9 +72,12 @@ function site({ fail = [], refuse = {}, lagging = 0, lingering = 0, me = null } 
         unseen.set(id, lagging);
         response = json(200, { id });
       } else if (/^GET \/wiki\/api\/v2\/spaces\/\d+\/pages$/.test(route))
-        response = json(200, {
-          results: [...pages.values()].filter((p) => p.title === searchParams.get('title')),
-        });
+        // As Confluence: a space's page listing refuses status=draft (BulkFetchAllowedPageStatus).
+        response = searchParams.getAll('status').includes('draft')
+          ? json(400, {})
+          : json(200, {
+              results: [...pages.values()].filter((p) => p.title === searchParams.get('title')),
+            });
       else if (/^GET \/wiki\/api\/v2\/pages\/\d+$/.test(route)) {
         const lag = unseen.get(page?.id) ?? 0;
         if (lag) unseen.set(page.id, lag - 1);
@@ -143,7 +146,10 @@ test('the fixture space is created once, journaled first, and its marker verifie
   await prepareSpace(fake.call, 'example');
   assert.equal(fake.calls.filter((c) => c.route.startsWith('POST')).length, 1);
   fake.spaces[0].description.plain.value = 'Someone else';
-  await assert.rejects(prepareSpace(fake.call, 'example'), /ownership mismatch/);
+  await assert.rejects(
+    prepareSpace(fake.call, 'example'),
+    /ownership mismatch .*isn't marked as example's fixture space.*FORGE_TEST_CONFIG secret/,
+  );
 });
 
 test('an unresolved space creation stops until it is inspected', async (t) => {

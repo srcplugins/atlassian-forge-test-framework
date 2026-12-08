@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { second } from './support/config.mjs';
+import { primary, second } from './support/config.mjs';
+import { activeTarget } from '../src/core/target.mjs';
 import { openRun, registerProfile } from '../src/jira/run.mjs';
 import { client } from '../src/jira/client.mjs';
 import { legacyMarker, markers } from '../src/core/markers.mjs';
@@ -880,6 +881,130 @@ test('a profile that declares a team-managed space accepts only that style', asy
     await assert.rejects(
       () => openRun(t.request, 'forge-sandbox', { directory }),
       /Owned isolated fixture space required/,
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+test('a profile that declares a business or service space accepts only that product type', async () => {
+  registerProfile('business-space', {
+    project: () => 'BIZ',
+    marker: () => markers.browserProject('business-space'),
+    allow: () => {},
+    missing: 'Marked business fixture required.',
+    type: 'business',
+  });
+  assert.throws(
+    () =>
+      registerProfile('odd', {
+        project: () => 'X',
+        marker: () => 'x',
+        allow: () => {},
+        missing: 'x',
+        type: 'product_discovery',
+      }),
+    /software, business or service_desk/,
+  );
+  const directory = mkdtempSync(join(tmpdir(), 'fixture-'));
+  const t = transport({ key: 'BIZ', description: markers.browserProject('business-space') });
+  try {
+    // A software space with the profile's key and marker is refused, a business one accepted.
+    await assert.rejects(
+      () => openRun(t.request, 'forge-sandbox', { directory, profile: 'business-space' }),
+      /Marked business fixture required/,
+    );
+    t.data.project.projectTypeKey = 'business';
+    const f = await openRun(t.request, 'forge-sandbox', { directory, profile: 'business-space' });
+    await f.issue('synthetic');
+    await f.cleanup();
+    assert.equal(f.run.state.status, 'clean');
+    // The standard profile still requires a software space.
+    t.data.project.description = markers.browserProject('forge-sandbox');
+    t.data.project.key = 'SBOX';
+    await assert.rejects(
+      () => openRun(t.request, 'forge-sandbox', { directory }),
+      /Owned isolated fixture space required/,
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+test('cleanup recovers a run of a retired API account only when the identity fixture lists it', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'fixture-'));
+  const target = activeTarget().directory;
+  const pins = join(target, 'identity-fixture.json');
+  const t = transport();
+  try {
+    const f = await openRun(t.request, 'forge-sandbox', { directory });
+    await f.issue('synthetic');
+    await f.releaseForRecovery();
+    const p = join(directory, `${f.run.state.runId}.json`);
+    const state = JSON.parse(readFileSync(p));
+    state.actor = 'retired-owner';
+    writeFileSync(p, JSON.stringify(state));
+    const recover = () => openRun(t.request, 'forge-sandbox', { directory, recover: state.runId });
+    await assert.rejects(recover, /ownership mismatch/);
+    mkdirSync(target, { recursive: true });
+    const fixture = {
+      site: `https://${primary}`,
+      project: { id: '100', key: 'AUTH' },
+      scheme: { id: '200' },
+      actors: { owner: 'test-owner', member: 'member', restricted: 'restricted' },
+    };
+    writeFileSync(pins, JSON.stringify({ ...fixture, retired: ['someone-else'] }));
+    await assert.rejects(recover, /ownership mismatch/);
+    writeFileSync(pins, JSON.stringify({ ...fixture, retired: ['retired-owner'] }));
+    const resumed = await recover();
+    await resumed.cleanup();
+    assert.equal(resumed.run.state.status, 'clean');
+    assert.equal(t.deletes, 1);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+    rmSync(pins, { force: true });
+  }
+});
+test('a reporter profile change leaves the work item the run created; another reporter does not', async () => {
+  for (const [name, reporter, deletes] of [
+    [
+      'profile',
+      { accountId: 'test-owner', emailAddress: 'new@example.com', avatarUrls: { '16x16': 'b' } },
+      1,
+    ],
+    ['person', { accountId: 'someone-else' }, 0],
+  ]) {
+    const directory = mkdtempSync(join(tmpdir(), 'fixture-'));
+    const t = transport();
+    try {
+      const f = await openRun(t.request, 'forge-sandbox', { directory });
+      await f.issue('synthetic');
+      t.data.issue.fields.reporter = reporter;
+      if (deletes) await f.cleanup();
+      else await assert.rejects(() => f.cleanup(), /incomplete/, name);
+      assert.equal(t.deletes, deletes, name);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+});
+test('an unresolved earlier run stops the next one with the command that cleans it up', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'fixture-'));
+  const t = transport();
+  try {
+    // A cancelled CI job leaves its journal open; the next job starts without its lock.
+    const f = await openRun(t.request, 'forge-sandbox', { directory });
+    const { runId } = f.run.state;
+    rmSync(join(directory, '777.lock'));
+    await assert.rejects(
+      () => openRun(t.request, 'forge-sandbox', { directory }),
+      (error) => {
+        assert.match(
+          error.message,
+          new RegExp(`^Unresolved fixture run ${runId} of forge-sandbox`),
+        );
+        assert.match(error.message, new RegExp(`npx forge-test cleanup forge-sandbox ${runId}`));
+        assert.match(error.message, new RegExp(`cleanup "forge-sandbox ${runId}"`));
+        return true;
+      },
     );
   } finally {
     rmSync(directory, { recursive: true, force: true });

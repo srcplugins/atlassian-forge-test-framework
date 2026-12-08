@@ -95,6 +95,8 @@ Journeys that need pinned accounts (the `identity` profile) use one space on the
 
 `project.key` must equal `fixtures.identity`, `scheme` is the space's isolated permission scheme, and the three actors are distinct Atlassian account IDs. `forge-test secrets` copies the file into `JIRA_IDENTITY_FIXTURE`.
 
+When the API account changes, a run the old one left unresolved would refuse cleanup as another account's run. To let cleanup finish it, add `"retired": ["<old account id>"]`. Only recovering cleanup accepts a retired account, and every other check still applies: the journal's site, space and run, and each work item's run marker before it's deleted. A retired account can't also be a pinned actor. Remove it once its runs are clean.
+
 ## Selecting a site and environment
 
 | Variable | Default | Selects |

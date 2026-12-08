@@ -6,7 +6,7 @@
 // repeated.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { confluenceSpaceKey } from '../core/config.mjs';
+import { confluenceSpaceKey, staleHint } from '../core/config.mjs';
 import { isMarker, isRunMarker, markers } from '../core/markers.mjs';
 import { retryRead, safeRequest } from '../core/safe-request.mjs';
 import { confluenceTarget } from './target.mjs';
@@ -14,6 +14,9 @@ import { confluenceTarget } from './target.mjs';
 const path = /^\/wiki\/(?:api\/v2|rest\/api)\/[a-zA-Z0-9/_-]+(?:\?[^#\\]*)?$/;
 const methods = ['GET', 'POST', 'PUT', 'DELETE'];
 const pageStatuses = 'status=current&status=archived&status=trashed&status=draft';
+// A space's page listing refuses status=draft (HTTP 400, measured 2026-11-21), so a title search
+// covers the other statuses. The pages these fixtures create are never drafts.
+const searchStatuses = 'status=current&status=archived&status=trashed';
 
 /**
  * One Confluence REST request on the verified Confluence site that keeps the status:
@@ -86,7 +89,9 @@ export async function findSpace(call, app) {
     !/^[1-9]\d*$/.test(String(space.id)) ||
     !isMarker(space.description?.plain?.value, markers.browserProject(app))
   )
-    throw Error(`Space ownership mismatch ${key}`);
+    throw Error(
+      `Space ownership mismatch ${key}: it isn't marked as ${app}'s fixture space. ${staleHint(app)}`,
+    );
   return { id: String(space.id), key };
 }
 
@@ -173,7 +178,7 @@ export function pageAdapter(call, space, runId, { settleMs = 2000 } = {}) {
     if (!owned(expected)) throw Error('Unmarked page fixture.');
     const title = encodeURIComponent(expected.title);
     const { status, body } = await call(
-      `/wiki/api/v2/spaces/${space.id}/pages?title=${title}&${pageStatuses}&limit=5`,
+      `/wiki/api/v2/spaces/${space.id}/pages?title=${title}&${searchStatuses}&limit=5`,
     );
     if (!ok(status)) throw rejection('page search', status);
     return (body?.results ?? []).filter((page) => page.title === expected.title);

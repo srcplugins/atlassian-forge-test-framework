@@ -64,19 +64,31 @@ export async function openRovoChat(page, { url, agent, starter, inventory }) {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
     origin: new URL(url).origin,
   });
+  // A card's Copy link was its own button until November 2026, and is in the card's More actions
+  // menu since.
+  const copyLink = (card) => {
+    const direct = card.getByRole('button', { name: `Copy link to ${agent}`, exact: true });
+    const more = card.getByRole('button', { name: `More actions for ${agent}`, exact: true });
+    return {
+      click: async () => {
+        await expect(direct.or(more).first()).toBeVisible();
+        if (await direct.isVisible()) return direct.click();
+        await more.click();
+        // Another card's menu can still be open, so use the one this card's button controls.
+        const menu = await more.getAttribute('aria-controls');
+        if (!menu) throw Error('Agent card menu not found');
+        await page
+          .locator(`[id=${JSON.stringify(menu)}]`)
+          .getByRole('menuitem', { name: 'Copy link', exact: true })
+          .click();
+        await page.keyboard.press('Escape');
+      },
+    };
+  };
   const identifiers = async (buttons) => {
     const ids = [];
-    for (let index = 0; index < count; index++) {
-      ids.push(
-        await copyAgentProfile(
-          page,
-          buttons
-            .nth(index)
-            .locator('..')
-            .getByRole('button', { name: `Copy link to ${agent}`, exact: true }),
-        ),
-      );
-    }
+    for (let index = 0; index < count; index++)
+      ids.push(await copyAgentProfile(page, copyLink(buttons.nth(index).locator('..'))));
     expect(new Set(ids).size).toBe(count);
     return ids;
   };

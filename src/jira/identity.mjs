@@ -19,12 +19,33 @@ export function validateIdentityFixture(value, host) {
     new Set(Object.values(actors)).size !== 3
   )
     throw Error('Three distinct pinned identity accounts required.');
+  // Accounts that once ran fixtures here as the API account and no longer do. Only cleanup of a run
+  // they recorded accepts them; every other ownership and marker check still applies.
+  const retired = value.retired ?? [];
+  if (
+    !Array.isArray(retired) ||
+    retired.some((id) => typeof id !== 'string' || !id.trim()) ||
+    new Set(retired).size !== retired.length ||
+    retired.some((id) => Object.values(actors).includes(id))
+  )
+    throw Error('Retired accounts must be distinct account IDs that are no pinned identity.');
   return {
     site: value.site,
     project: { id: String(value.project.id), key: value.project.key },
     scheme: { id: String(value.scheme.id) },
     actors,
+    retired,
   };
+}
+// The retired API accounts recorded for the active site, or none when it has no identity fixture.
+export function retiredActors() {
+  let value;
+  try {
+    value = JSON.parse(readFileSync(`${activeTarget().directory}/identity-fixture.json`, 'utf8'));
+  } catch {
+    return [];
+  }
+  return validateIdentityFixture(value, activeTarget().host).retired;
 }
 export function identityFixture() {
   let value;

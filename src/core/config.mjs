@@ -175,3 +175,10 @@ export function landingIssue() {
 
 /** Configured Forge installations: { app, site, environment, environmentId, appId? }. */
 export const installationTargets = () => config().installations.map((i) => ({ ...i }));
+
+/**
+ * The likeliest cause of a fixture key that isn't the app's: a configuration written before the
+ * app got its own fixture, which in CI is the FORGE_TEST_CONFIG secret.
+ */
+export const staleHint = (app) =>
+  `Check that the configuration maps ${app} to its own fixture; in CI, refresh the FORGE_TEST_CONFIG secret with forge-test secrets.`;
