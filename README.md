@@ -44,4 +44,4 @@ For a complete example, see [Agent Prompts](https://github.com/srcplugins/atlass
 
 ## License
 
-Source-available under the [PolyForm Internal Use License 1.0.0](LICENSE.md): you can use, change and run it for your own organization's internal purposes, including testing your own apps, but not distribute it.
+Licensed under the [Apache License 2.0](LICENSE.md).

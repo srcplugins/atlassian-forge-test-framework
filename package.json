@@ -3,7 +3,7 @@
   "version": "0.3.1",
   "private": true,
   "description": "Hosted acceptance testing for Atlassian Forge apps on owned sites: journaled disposable fixtures, guarded cleanup, Playwright lanes and Jira helpers.",
-  "license": "SEE LICENSE IN LICENSE.md",
+  "license": "Apache-2.0",
   "type": "module",
   "engines": {
     "node": ">=24 <25"

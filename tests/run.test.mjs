@@ -571,8 +571,7 @@ test('an unrecorded custom field value is cleaned up only when the run alone cha
 });
 
 test('an intended custom field save that never happened leaves a fixture cleanable as created', async () => {
-  // atlassian-forge-test-framework#vaf4: AP-18 recorded the field it was about to save, then failed
-  // before saving; the work item stayed exactly as created, with no history at all.
+  // A journey recorded the field it was about to save, then failed before saving; the work item stayed exactly as created, with no history at all.
   const directory = mkdtempSync(join(tmpdir(), 'fixture-'));
   const t = transport();
   try {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **License:** the framework is now open source under the Apache License 2.0. Earlier versions keep the PolyForm Internal Use License 1.0.0.
 - **A fixture that isn't the app's says why:** a space ownership mismatch (Jira or Confluence) says the space isn't marked as the app's fixture and points at a configuration written before the app got its own fixture, which in CI is the `FORGE_TEST_CONFIG` secret to refresh with `forge-test secrets`.
 - **Unresolved runs name their cleanup:** a fixture run refused because an earlier run in the same space is unresolved names that run's app and the guarded cleanup command (`npx forge-test cleanup <app> <run>`, and the Hosted workflow's `cleanup` input in CI), instead of only its ID.
 - **Business and service fixture spaces:** a registered fixture profile can name its space's product type with `type: 'business'` or `type: 'service_desk'` (`software` by default), so journeys can open runs in a marked business or Jira Service Management space. A run refuses a space of another type.
